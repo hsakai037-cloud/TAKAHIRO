@@ -23,6 +23,13 @@ from .textutil import x_length, X_LIMIT
 
 AUTO_KINDS = {"poll", "result", "recap", "seasonal", "campaign"}
 
+# 作らないと決めているもの（Xの規約違反になるため）:
+#   自動フォロー・自動フォロー解除・自動いいね・自動リポスト・自動DM
+# XClient が書き込み（POST等）してよいのは「自分の新しい投稿」を作る /2/tweets だけ。
+# 返信・引用・DM・フォロー・いいね・リポストのAPIは呼ばない（tests/test_policy.py で確認）。
+ALLOWED_WRITE_URLS = frozenset({"https://api.x.com/2/tweets"})
+ALLOWED_POST_FIELDS = frozenset({"text", "poll"})
+
 
 @dataclass
 class OutboxItem:
@@ -111,12 +118,22 @@ class XClient:
         if item.poll_options:
             body["poll"] = {"options": item.poll_options,
                             "duration_minutes": item.poll_duration_minutes or 1440}
+        self._check_write("POST", self.URL, body)
         req = urllib.request.Request(
             self.URL, data=json.dumps(body).encode(), method="POST",
             headers={"Authorization": self._auth_header("POST", self.URL),
                      "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=30) as res:
             return json.loads(res.read())["data"]["id"]
+
+    @staticmethod
+    def _check_write(method: str, url: str, body: dict) -> None:
+        """自分の新しい投稿以外の書き込みを止める安全装置。"""
+        if method != "POST" or url not in ALLOWED_WRITE_URLS:
+            raise PermissionError(f"この書き込みは作らない決まりです: {method} {url}")
+        extra = set(body) - ALLOWED_POST_FIELDS
+        if extra:
+            raise PermissionError(f"返信・引用などは自動で送らない決まりです: {sorted(extra)}")
 
     def _get(self, path: str, query: dict) -> dict:
         url = f"https://api.x.com/2/{path}"
