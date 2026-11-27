@@ -1,0 +1,65 @@
+name: growth
+
+# 時刻はUTC（日本時間 = UTC+9）。GitHubの定期実行は混雑時に数分〜数十分遅れることがあります。
+on:
+  schedule:
+    - cron: "7 * * * *"     # 毎時: 投票結果の取得 → 結果発表・次の投票の予約 → 投稿
+    - cron: "31 13 * * *"   # 毎日 22:31 JST: 交流メモ（返信の下書き）
+    - cron: "13 1 * * 0"    # 毎週日曜 10:13 JST: あらすじ・時間帯の比較・アカウント候補・振り返り
+    - cron: "23 0 1 * *"    # 毎月1日 9:23 JST: 参加型企画の提案
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "実行するコマンド"
+        type: choice
+        options: [hourly, daily, weekly, monthly, crosslink, lint]
+        default: hourly
+
+permissions:
+  contents: write
+
+concurrency:
+  group: growth
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: どのコマンドを実行するか決める
+        id: pick
+        run: |
+          case "${{ github.event.schedule }}" in
+            "7 * * * *")   cmd=hourly ;;
+            "31 13 * * *") cmd=daily ;;
+            "13 1 * * 0")  cmd=weekly ;;
+            "23 0 1 * *")  cmd=monthly ;;
+            *)             cmd="${{ inputs.command || 'hourly' }}" ;;
+          esac
+          echo "cmd=$cmd" >> "$GITHUB_OUTPUT"
+
+      - name: 実行
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+        run: |
+          # リポジトリの変数 X_SEND を true にしたときだけ、実際にXへ送信・取得する
+          send=""
+          if [ "${{ vars.X_SEND }}" = "true" ]; then send="--send"; fi
+          python -m growth ${{ steps.pick.outputs.cmd }} $send | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: 結果をコミット
+        run: |
+          git config user.name "growth-bot"
+          git config user.email "growth-bot@users.noreply.github.com"
+          git add -A data outbox state out
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "growth: ${{ steps.pick.outputs.cmd }} $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')"
+          git push

@@ -1,0 +1,96 @@
+# ============================================================
+# フォロワーを増やす仕組みの設定
+# 「★」の行は、ご自身の作品に合わせて書きかえてください
+# ============================================================
+timezone = "Asia/Tokyo"
+
+[story]
+title = "もりのぽこぽこ日記"        # ★作品名
+hashtag = "#ぽこぽこ日記"           # ★毎回つけるハッシュタグ
+
+[poll]
+deadline = "21:00"       # 投票の締め切り。毎日この時刻にそろえる
+post_hour = 21           # 投票ポストを出す時刻の初期値。前回の結果発表のあと〜次の締め切りの min_hours 前まで（毎週の比較で自動的に寄せていく）
+min_hours = 12           # 締め切りまで最低これだけの時間をあける
+auto_shift = true        # 反応の良い時間帯へ自動で寄せる
+max_shift_hours = 1      # 1週間に動かす最大の時間
+min_posts_per_hour = 2   # 比べるのに必要な、時間帯あたりの投稿数
+
+[links]                  # ★各サービスのURL
+x = "https://x.com/your_account"
+youtube = "https://www.youtube.com/@your_channel"
+tiktok = "https://www.tiktok.com/@your_account"
+recap = ""               # 1話目から読めるページ（あれば）
+
+# ★キャラクター。名前・口ぐせ・決めポーズ・マークを固定する
+[[characters]]
+name = "ぽこ"
+emoji = "🦝"
+catchphrase = "ぽこっとまかせて！"
+pose = "（しっぽをくるん）"
+wrong_spellings = ["ポコ", "ぽこちゃん"]
+
+[[characters]]
+name = "ふわり"
+emoji = "🐰"
+catchphrase = "ふわっといこう〜"
+pose = "（耳をぴょこん）"
+wrong_spellings = ["フワリ"]
+
+[accounts]
+min_followers = 100
+max_followers = 50000
+active_days = 14
+weekly_limit = 20
+relist_after_days = 56   # 一度リストに出した人は8週間出さない
+
+# 季節の行事。lead_days 日前から予約に入れる（当日の投稿時刻に投稿）
+[[seasonal]]
+name = "お正月"
+month = 1
+day = 1
+lead_days = 21
+theme = "ぽこたちの初もうで。今年のおみくじは…？"
+
+[[seasonal]]
+name = "節分"
+month = 2
+day = 3
+theme = "鬼は外！でも鬼さんにも事情があって…"
+
+[[seasonal]]
+name = "ひなまつり"
+month = 3
+day = 3
+theme = "ふわりのおひなさま作り"
+
+[[seasonal]]
+name = "こどもの日"
+month = 5
+day = 5
+theme = "こいのぼりに乗って空のおさんぽ"
+
+[[seasonal]]
+name = "七夕"
+month = 7
+day = 7
+theme = "短冊にこっそり書いたおねがい"
+
+[[seasonal]]
+name = "ハロウィン"
+month = 10
+day = 31
+theme = "仮装パーティー。ぽこは何に変身する？"
+
+[[seasonal]]
+name = "クリスマス"
+month = 12
+day = 25
+lead_days = 30
+theme = "サンタさんへの手紙をとどけに"
+
+[[seasonal]]
+name = "大晦日"
+month = 12
+day = 31
+theme = "1年のふりかえりと年越しそば"

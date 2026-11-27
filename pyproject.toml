@@ -1,0 +1,9 @@
+[project]
+name = "growth"
+version = "0.1.0"
+description = "投票で続きが決まる物語アカウントの、フォロワーを増やす仕組み"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
