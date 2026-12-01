@@ -1,0 +1,280 @@
+# もちぽよとふてにゃん 第1話「さいごのいちご」
+# 書き方は anime/studio/render.py の先頭を参照
+title: もちぽよとふてにゃん
+episode: 1
+subtitle: さいごのいちご
+
+# VOICEVOX の声（スタイルID）。VOICEVOXアプリの「キャラクター」画面で好きな声に変えられる
+# 使った声は、動画の説明欄に「VOICEVOX:キャラ名」とクレジットを書くこと
+voicevox:
+  もちぽよ: 10      # 雨晴はう（ノーマル）
+  ふてにゃん: 13    # 青山龍星（ノーマル）
+  ナレ: 8           # 春日部つむぎ（ノーマル）
+
+cast:
+  もちぽよ: {x: 520, expr: normal}
+  ふてにゃん: {x: 1400, visible: false, expr: smug}
+
+poll:
+  question: つぎ どうする？
+  options: [ふてにゃんに なきつく, こっそり しかえし, いっしょに いちごがりへ]
+  note: Xの投票で つづきが きまるよ
+
+lines:
+  - card: title
+    se: pop
+    bgm: calm
+    wait: 4.5
+
+  # ---------------------------------------------------------- 1. ケーキがとどく
+  - ナレ: ここは もりの はずれの ちいさな おうち。
+    bg: room
+    prop: table
+    wait: 0.6
+  - もちぽよ: ふわぁ… よく ねた。
+    expr: sleepy
+    wait: 0.6
+  - もちぽよ: おひさま ぽかぽか。きょうも いい てんき だね。
+    expr: happy
+  - もちぽよ: ふんふーん。きょうは なんだか いいことが ありそうな よかん。
+    expr: happy
+    act: [もちぽよ jump]
+    se: boing
+  - もちぽよ: …あれ？ テーブルに なにか ある。
+    expr: normal
+    se: pikon
+  - もちぽよ: わあっ！ ショートケーキだ！
+    prop: table_cake
+    expr: sparkle
+    arms: up
+    fx: sparkle
+    se: kira
+  - もちぽよ: おばあちゃんが おいていって くれたんだ。てがみも ある。
+    expr: happy
+    arms: down
+  - ナレ: 「もちぽよへ。いちごは いちばん あまいのを えらんだよ」
+  - もちぽよ: いちばん あまい いちご…！
+    expr: sparkle
+    fx: sparkle
+    wait: 0.8
+
+  # ---------------------------------------------------------- 2. いちごは さいごに
+  - もちぽよ: きめた。いちごは、さいごに たべる。
+    expr: normal
+    act: [zoom もちぽよ]
+  - もちぽよ: すきなものは さいごに とっておくのが、もちぽよ りゅう なの。
+    expr: happy
+  - もちぽよ: まずは、ながめる。
+    expr: sparkle
+    arms: mouth
+  - もちぽよ: まっしろな クリーム。ふかふかの スポンジ。そして、てっぺんに かがやく いちご。
+    expr: sparkle
+    fx: sparkle
+  - もちぽよ: うん。かんぺき。
+    expr: happy
+    arms: down
+  - もちぽよ: では、いただきまーす。
+    act: [zoom off]
+    se: pop
+  - もちぽよ: もぐもぐ… ふわっふわ… しあわせ…
+    expr: happy
+    se: mogu
+    wait: 0.8
+
+  # ---------------------------------------------------------- 3. ふてにゃん とうじょう
+  - ふてにゃん: ……へえ。いい においが すると おもったら。
+    act: [ふてにゃん enter right]
+    set: {ふてにゃん: {x: 1400}}
+    expr: smug
+    se: whoosh
+    bgm: tension
+  - もちぽよ: ふ、ふてにゃん！？ いつから そこに！
+    expr: shock
+    fx: shock
+    act: [もちぽよ jump]
+    se: boing
+  - ふてにゃん: さっきから。ずーっと。
+    expr: grin
+    arms: cross
+  - ふてにゃん: で？ その あかくて つやつやの やつ、たべないの？
+    expr: smug
+    arms: down
+  - もちぽよ: たべるよ！ さいごに たべるの！
+    expr: angry
+    fx: anger
+  - ふてにゃん: ふーん。さいごに ね。
+    expr: grin
+    arms: cross
+    wait: 0.8
+
+  # ---------------------------------------------------------- 4. さくせん その1
+  - ふてにゃん: あっ！ まどの そとに ＵＦＯ！
+    expr: surprised
+    arms: wave
+    se: pikon
+  - もちぽよ: ……。
+    expr: normal
+    wait: 0.9
+  - もちぽよ: そんなのに だまされないよ。
+    expr: angry
+  - ふてにゃん: ちっ。
+    expr: annoyed
+    arms: down
+    se: pop
+  - ナレ: ふてにゃんの さくせん その1、しっぱい。
+  - ふてにゃん: ……じゃあ、つぎ。
+    expr: smug
+    wait: 0.5
+
+  - ふてにゃん: じゃあ、その いちご、ぼくが みはって おいて あげる。
+    expr: normal
+  - もちぽよ: けっこう です。
+    expr: angry
+  - ふてにゃん: えー。しんせつで いってるのに。
+    expr: annoyed
+  - ふてにゃん: じゃあ、ちょっとだけ においを かがせて。においだけ。
+    expr: smug
+    arms: reach
+  - もちぽよ: だめー！ ちかい！ ちかいよ！
+    expr: angry
+    arms: up
+    act: [もちぽよ shake]
+    se: boing
+  - ふてにゃん: ちぇっ。
+    expr: annoyed
+    arms: down
+  - ナレ: さくせん その2、これも しっぱい。
+    wait: 0.5
+  - ふてにゃん: ……ふーん。じゃあ、あきらめよっかな。
+    expr: normal
+    arms: cross
+  - もちぽよ: ほんと？ よかった。
+    expr: happy
+    arms: down
+    bgm: calm
+    wait: 0.6
+
+  # ---------------------------------------------------------- 5. さくせん その3
+  - ふてにゃん: そういえば… れいぞうこに プリンが あった きが するにゃ。
+    expr: normal
+    arms: down
+    bgm: tension
+  - もちぽよ: プ、プリン…！？
+    expr: sparkle
+    fx: sparkle
+    act: [zoom もちぽよ]
+    se: kira
+  - ふてにゃん: きいろくて、ぷるぷるで、カラメルが とろーり。
+    expr: grin
+    act: [zoom off]
+  - もちぽよ: ……ちょっとだけ、みてくる！
+    expr: happy
+    act: [もちぽよ exit left]
+    se: whoosh
+  - ナレ: もちぽよは、いちごを のこして はしっていった。
+    wait: 0.8
+
+  # ---------------------------------------------------------- 6. ひょいっ
+  - ふてにゃん: ……。
+    expr: smug
+    set: {ふてにゃん: {x: 1180}}
+    wait: 1.0
+  - ふてにゃん: ひょいっ。
+    arms: reach
+    prop: table_cake_noberry
+    se: whoosh
+  - ふてにゃん: もぐ。
+    expr: bliss
+    arms: down
+    se: mogu
+    wait: 0.8
+  - ふてにゃん: ……あまっ。
+    expr: bliss
+    act: [zoom ふてにゃん]
+    se: kira
+    wait: 0.8
+
+  # ---------------------------------------------------------- 7. もどってきた もちぽよ
+  - もちぽよ: プリン、なかったよー。からっぽの カップしか なかった。
+    act: [もちぽよ enter left, zoom off]
+    set: {もちぽよ: {x: 520}, ふてにゃん: {x: 1400}}
+    expr: sad
+    prop: table_cake_noberry
+    bgm: calm
+  - もちぽよ: まあ いいや。さあ、おまちかねの いちごを…
+    expr: happy
+  - もちぽよ: ……え。
+    expr: normal
+    wait: 1.2
+    bgm: none
+  - もちぽよ: いちごが、ない。
+    expr: shock
+    fx: shock
+    act: [もちぽよ shake, zoom もちぽよ]
+    se: gaan
+    wait: 1.2
+  - もちぽよ: ない… ない… どこにも ない…
+    expr: cry
+    fx: gloom
+    act: [zoom off]
+    bgm: sad
+
+  # ---------------------------------------------------------- 8. にくらしい ひとこと
+  - ふてにゃん: ふわぁ。おなか いっぱい。
+    expr: bliss
+    arms: cross
+  - もちぽよ: ふてにゃん… もしかして…
+    expr: sad
+  - ふてにゃん: しらない。
+    expr: smug
+    arms: cross
+  - もちぽよ: くちの まわりに クリーム ついてるよ。
+    expr: angry
+    fx: anger
+  - ふてにゃん: …………。
+    expr: annoyed
+    wait: 1.0
+  - ふてにゃん: さいごに とっておく ほうが わるいにゃ。
+    expr: grin
+    act: [zoom ふてにゃん]
+    se: pop
+  - ふてにゃん: すきなものは、さきに たべる。これ、せかいの じょうしき。
+    expr: smug
+    arms: wave
+  - ふてにゃん: ちなみに、あまかったよ。いちばん。
+    expr: grin
+    arms: cross
+    act: [zoom off]
+  - もちぽよ: かえして！ もちぽよの いちご かえして！
+    expr: angry
+    fx: anger
+    act: [もちぽよ jump]
+    se: boing
+  - ふてにゃん: しょうがないなあ。はい、これ。
+    expr: normal
+    arms: reach
+  - もちぽよ: ……これ、へた だよね。
+    expr: normal
+    wait: 0.8
+  - ふてにゃん: いちごの いちぶ だよ。
+    expr: smug
+    arms: cross
+  - もちぽよ: みどりの ところ だけ もらっても うれしくないよ！
+    expr: angry
+    fx: anger
+  - ふてにゃん: ぜいたく だなあ。
+    expr: grin
+  - もちぽよ: うわぁぁぁん！ ふてにゃんの ばかぁぁ！
+    expr: cry
+    arms: up
+    act: [もちぽよ shake]
+    se: boing
+  - ナレ: こうして、もちぽよの いちごは、ふてにゃんの おなかの なかへ。
+    wait: 0.6
+  - ナレ: さて、もちぽよは このあと どうする？
+    wait: 1.0
+
+  - card: ending
+    bgm: calm
+    se: pikon
+    wait: 8.0
