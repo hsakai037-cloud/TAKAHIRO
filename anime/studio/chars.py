@@ -90,12 +90,14 @@ LEAF_L, LEAF_S = (170, 225, 120), (95, 165, 85)
 
 
 @lru_cache(maxsize=256)
-def mochipoyo(expr: str = "normal", mouth_shape: str = "n", blink: bool = False, arms: str = "down") -> Image.Image:
+def mochipoyo(expr: str = "normal", mouth_shape: str = "n", blink: bool = False, arms: str = "down",
+              shadow: bool = True) -> Image.Image:
     """expr: normal / happy / sparkle / shock / cry / angry / sad / sleepy
     arms: down / up（ばんざい） / mouth（口に手） / point（指さし）"""
     c = Canvas(SPRITE)
     body = c.ellipse(c.mask(), 500, 600, 300, 240)
-    c.drop_shadow(c.ellipse(c.mask(), 500, 840, 260, 40), dy=0, blur=20, opacity=0.35)
+    if shadow:
+        c.drop_shadow(c.ellipse(c.mask(), 500, 840, 260, 40), dy=0, blur=20, opacity=0.35)
 
     # 双葉
     stem = c.stroke(c.mask(), [(510, 372), (515, 300)], 16)
@@ -164,14 +166,32 @@ STRIPE = (215, 120, 60)
 
 @lru_cache(maxsize=256)
 def futenyan(expr: str = "smug", mouth_shape: str = "n", blink: bool = False, arms: str = "down",
-             tail: int = 0) -> Image.Image:
+             tail: int | None = 0, shadow: bool = True) -> Image.Image:
     """expr: smug / normal / grin（にやり）/ annoyed / surprised / bliss / laugh
     arms: down / reach（手を伸ばす）/ cross（うで組み）/ wave
-    tail: しっぽの角度（-2〜2）"""
+    tail: しっぽの角度（-2〜2）。None なら描かない（futenyan_tail を別に回転させて重ねる用）"""
     c = Canvas(SPRITE)
-    c.drop_shadow(c.ellipse(c.mask(), 500, 900, 290, 40), dy=0, blur=20, opacity=0.35)
+    if shadow:
+        c.drop_shadow(c.ellipse(c.mask(), 500, 900, 290, 40), dy=0, blur=20, opacity=0.35)
+    if tail is not None:
+        _tail(c, tail)
+    _neko_body(c, expr, mouth_shape, blink, arms)
+    return c.img
 
-    # しっぽ（いちばん後ろ）
+
+TAIL_PIVOT = (720, 820)  # しっぽの付け根（0〜1000の座標）
+
+
+@lru_cache(maxsize=4)
+def futenyan_tail() -> Image.Image:
+    """しっぽだけの絵。付け根 TAIL_PIVOT を中心に回して使う。"""
+    c = Canvas(SPRITE)
+    _tail(c, 0)
+    return c.img
+
+
+def _tail(c: Canvas, tail: float):
+    from PIL import ImageChops
     w = tail * 35
     tl = c.stroke(c.mask(), [(720, 820), (830, 740), (860 + w * 0.3, 620), (830 + w, 520)], 70)
     draw_part(c, Part(tl, NEKO_L, NEKO_S, NEKO_LINE, 9, highlight=(820, 640, 20, 60)))
@@ -180,6 +200,9 @@ def futenyan(expr: str = "smug", mouth_shape: str = "n", blink: bool = False, ar
         from PIL import ImageChops
         c.paint(ImageChops.multiply(m, tl), STRIPE)
 
+
+def _neko_body(c: Canvas, expr, mouth_shape, blink, arms):
+    from PIL import ImageChops
     # からだ
     body = c.ellipse(c.mask(), 500, 740, 280, 200)
     draw_part(c, Part(body, NEKO_L, NEKO_S, NEKO_LINE, 10, highlight=(400, 640, 90, 40)))
@@ -285,7 +308,6 @@ def futenyan(expr: str = "smug", mouth_shape: str = "n", blink: bool = False, ar
         for dx in (-20, 0, 20):
             m = c.stroke(c.mask(), [(px + dx, py + 20), (px + dx, py + 38)], 6)
             c.paint(m, NEKO_LINE)
-    return c.img
 
 
 CHARACTERS = {"もちぽよ": mochipoyo, "ふてにゃん": futenyan}

@@ -28,10 +28,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import chars, stage
+from . import chars, sprites, stage
 from .voice import SR, BlipVoice, VoicevoxVoice
 
-W, H, FPS = 1920, 1080, 30
+W, H, FPS = 1920, 1080, 60
 FONT = "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf"
 CHAR_PX = 600
 GROUND = 930
@@ -214,15 +214,6 @@ def mixdown(total: float, voices, ses, bgms) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ 絵
-@lru_cache(maxsize=512)
-def sprite(name: str, expr: str, mouth: str, blink: bool, arms: str, tail: int) -> Image.Image:
-    if name == "もちぽよ":
-        img = chars.mochipoyo(expr, mouth, blink, arms if arms in ("down", "up", "mouth", "point") else "down")
-    else:
-        img = chars.futenyan(expr, mouth, blink, arms if arms in ("down", "reach", "cross", "wave") else "down", tail)
-    return img.resize((CHAR_PX, CHAR_PX), Image.LANCZOS)
-
-
 def mouth_at(seg: Seg, lt: float) -> str:
     vt = lt - 0.15
     for a, b, v in seg.mouth:
@@ -285,108 +276,373 @@ def draw_fx(img: Image.Image, kind: str, x: float, y: float, lt: float):
                anchor="mm", stroke_width=6, stroke_fill="white")
 
 
-def card(script: dict, kind: str, lt: float) -> Image.Image:
-    img = stage.background("card").copy()
-    d = ImageDraw.Draw(img)
-    k = ease(lt / 0.6)
-    if kind == "title":
-        d.text((W / 2, 300), script["title"], font=font(int(130 * (0.6 + 0.4 * k))), fill=(235, 95, 120),
-               anchor="mm", stroke_width=14, stroke_fill="white")
-        if lt > 0.6:
-            d.text((W / 2, 470), f"第{script['episode']}話「{script['subtitle']}」", font=font(70),
-                   fill=(110, 80, 90), anchor="mm", stroke_width=8, stroke_fill="white")
-        bob = math.sin(lt * 4) * 12
-        img.alpha_composite(sprite("もちぽよ", "happy", "n", False, "up", 0), (420, 470 + int(bob)))
-        img.alpha_composite(sprite("ふてにゃん", "smug", "n", False, "cross", 1), (900, 470 - int(bob)))
-    else:
-        poll = script.get("poll", {})
-        d.rounded_rectangle([480, 90, 1440, 760], radius=50, fill=(255, 255, 255), outline=(200, 140, 150), width=8)
-        d.text((W / 2, 190), poll.get("question", "つぎ どうする？"), font=font(84), fill=(235, 95, 120), anchor="mm")
-        for i, opt in enumerate(poll.get("options", [])):
-            kk = ease((lt - 0.3 - i * 0.2) / 0.4)
-            if kk <= 0:
-                continue
-            y = 310 + i * 130
-            d.rounded_rectangle([560, y - 50, 1360, y + 50], radius=40, fill=(255, 240, 240), outline=(200, 140, 150), width=5)
-            d.text((W / 2, y), f"{'ABCD'[i]}  {opt}", font=font(int(56 * kk) + 1), fill=(90, 60, 70), anchor="mm")
-        d.text((W / 2, 700), poll.get("note", "Xの投票で つづきが きまるよ"), font=font(52), fill=(110, 80, 90), anchor="mm")
-        d.text((W / 2, 1010), "チャンネル登録 と フォロー で つづきを みてね", font=font(56), fill=(235, 95, 120),
-               anchor="mm", stroke_width=8, stroke_fill="white")
-        img.alpha_composite(sprite("もちぽよ", "sad", "n", int(lt * 10) % 31 == 0, "down", 0), (-110, 440))
-        img.alpha_composite(sprite("ふてにゃん", "grin", "n", False, "wave", int(round(math.sin(lt * 3) * 2))), (1420, 440))
+# ------------------------------------------------------------------ なめらかな描画
+BASE_SCALE = CHAR_PX / sprites.SPR_PX
+PAD = 24
+
+
+def ease_io(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def ease_back(t, c=1.6):
+    t = max(0.0, min(1.0, t))
+    return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2
+
+
+@lru_cache(maxsize=1024)
+def _padded(name, expr, mouth, blink, arms):
+    img = sprites.get(name, expr, mouth, blink, arms)
+    out = Image.new("RGBA", (img.width + PAD * 2, img.height + PAD * 2), (0, 0, 0, 0))
+    out.paste(img, (PAD, PAD))
+    return out
+
+
+@lru_cache(maxsize=1)
+def _tail_src():
+    return _padded("ふてにゃん/しっぽ", "", "n", False, "down")
+
+
+def compose(name, expr, mouth, blink_k, arms, t, prev=None, fade=1.0):
+    """キャラ1人分の絵（しっぽの回転・まばたき・表情の切りかえをなめらかに）。"""
+    def one(ex, ar):
+        body = _padded(name, ex, mouth, False, ar)
+        if blink_k > 0:
+            closed = _padded(name, ex, mouth, True, ar)
+            body = closed if blink_k >= 1 else Image.blend(body, closed, blink_k)
+        if name == "ふてにゃん":
+            k = sprites.SPR_PX / 1000
+            piv = (chars.TAIL_PIVOT[0] * k + PAD, chars.TAIL_PIVOT[1] * k + PAD)
+            tail = _tail_src().rotate(math.sin(t * 2.4) * 11 + math.sin(t * 5.1) * 3, Image.BICUBIC, center=piv)
+            tail.alpha_composite(body)
+            body = tail
+        return body
+    img = one(expr, arms)
+    if prev and fade < 1:
+        img = Image.blend(one(*prev), img, ease_io(fade))
     return img
 
 
-def frame(script: dict, seg: Seg, t: float) -> Image.Image:
+class Camera:
+    def __init__(self, z=1.0, cx=W / 2, cy=H / 2):
+        self.z, self.cx, self.cy = z, cx, cy
+
+    def pt(self, x, y):
+        return (x - self.cx) * self.z + W / 2, (y - self.cy) * self.z + H / 2
+
+
+def place(dst: Image.Image, src: Image.Image, cam: Camera, foot_x, foot_y, scale, sx=1.0, sy=1.0, pad=PAD):
+    """src（下に pad の余白あり）の足元中央を、ワールド座標 (foot_x, foot_y) にサブピクセル精度で置く。"""
+    s_x, s_y = scale * sx * cam.z, scale * sy * cam.z
+    inner_w, inner_h = src.width - pad * 2, src.height - pad * 2
+    fx, fy = cam.pt(foot_x, foot_y)
+    x0, y0 = fx - inner_w * s_x / 2, fy - inner_h * s_y
+    ix, iy = math.floor(x0), math.floor(y0)
+    ox, oy = x0 - ix, y0 - iy
+    bw, bh = int(math.ceil(inner_w * s_x + ox)) + 1, int(math.ceil(inner_h * s_y + oy)) + 1
+    if ix >= W or iy >= H or ix + bw <= 0 or iy + bh <= 0:
+        return
+    box = (pad - ox / s_x, pad - oy / s_y, pad + (bw - ox) / s_x, pad + (bh - oy) / s_y)
+    patch = src.resize((bw, bh), Image.LANCZOS, box=box)
+    cx0, cy0 = max(0, -ix), max(0, -iy)
+    cx1, cy1 = min(bw, W - ix), min(bh, H - iy)
+    dst.alpha_composite(patch, (ix + cx0, iy + cy0), (cx0, cy0, cx1, cy1))
+
+
+@lru_cache(maxsize=4)
+def _shadow_src():
+    img = Image.new("RGBA", (400 + PAD * 2, 120 + PAD * 2), (0, 0, 0, 0))
+    m = Image.new("L", img.size, 0)
+    ImageDraw.Draw(m).ellipse([PAD + 20, PAD + 30, PAD + 380, PAD + 90], fill=150)
+    from PIL import ImageFilter
+    m = m.filter(ImageFilter.GaussianBlur(14))
+    img = Image.new("RGBA", img.size, (110, 60, 70, 0))
+    img.putalpha(m)
+    return img
+
+
+@lru_cache(maxsize=8)
+def _bg_padded(name):
+    return stage.background(name)
+
+
+def bg_view(name: str, cam: Camera) -> Image.Image:
+    bg = _bg_padded(name)
+    if abs(cam.z - 1) < 1e-4 and abs(cam.cx - W / 2) < 1e-3 and abs(cam.cy - H / 2) < 1e-3:
+        return bg.copy()
+    w, h = W / cam.z, H / cam.z
+    x0, y0 = cam.cx - w / 2, cam.cy - h / 2
+    return bg.resize((W, H), Image.BICUBIC, box=(x0, y0, x0 + w, y0 + h))
+
+
+@lru_cache(maxsize=1)
+def overlay() -> Image.Image:
+    """ふちを少し暗く（ビネット）＋窓側からやわらかい光。境目が出ないよう、なめらかに減衰させる。"""
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    d = np.sqrt(((x - W / 2) / (W * 0.62)) ** 2 + ((y - H / 2) / (H * 0.62)) ** 2)
+    dark = np.clip((d - 0.6) / 0.7, 0, 1) ** 2 * 60
+    g = np.sqrt(((x - W * 0.8) / (W * 0.6)) ** 2 + ((y - H * 0.1) / (H * 0.9)) ** 2)
+    light = np.exp(-(g ** 2) * 2.2) * 38
+    vig = np.zeros((H, W, 4), np.uint8)
+    vig[..., :3] = (90, 50, 70)
+    vig[..., 3] = dark.astype(np.uint8)
+    glow = np.zeros((H, W, 4), np.uint8)
+    glow[..., :3] = (255, 246, 225)
+    glow[..., 3] = light.astype(np.uint8)
+    out = Image.fromarray(glow, "RGBA")
+    out.alpha_composite(Image.fromarray(vig, "RGBA"))
+    return out
+
+
+@lru_cache(maxsize=8)
+def _dot(r: int) -> Image.Image:
+    from PIL import ImageFilter
+    s = r * 4
+    m = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(m).ellipse([r, r, 3 * r, 3 * r], fill=255)
+    m = m.filter(ImageFilter.GaussianBlur(r * 0.6))
+    img = Image.new("RGBA", (s, s), (255, 250, 235, 0))
+    img.putalpha(m.point(lambda v: int(v * 0.45)))
+    return img
+
+
+def particles(img: Image.Image, t: float):
+    rng = np.random.default_rng(7)
+    for i in range(16):
+        r = int(rng.integers(5, 14))
+        speed = rng.uniform(12, 30)
+        x = (rng.uniform(0, W) + math.sin(t * rng.uniform(0.3, 0.7) + i) * 40) % W
+        y = (rng.uniform(0, H) - t * speed) % (H + 80) - 40
+        d = _dot(r)
+        img.alpha_composite(d, (int(x - d.width / 2), int(y - d.height / 2)))
+
+
+def fade_img(img: Image.Image, k: float) -> Image.Image:
+    if k >= 1:
+        return img
+    out = img.copy()
+    out.putalpha(img.getchannel("A").point(lambda v: int(v * k)))
+    return out
+
+
+def card(script: dict, kind: str, lt: float, t: float) -> Image.Image:
+    img = stage.background("card").copy()
+    particles(img, t)
+    d = ImageDraw.Draw(img)
+    k = ease_back(lt / 0.7)
+    cam = Camera()
+    blink = 1.0 if (t % 3.7) < 0.08 else 0.0
+    if kind == "title":
+        size = max(2, int(130 * k))
+        d.text((W / 2, 300), script["title"], font=font(size), fill=(235, 95, 120),
+               anchor="mm", stroke_width=max(1, int(14 * k)), stroke_fill="white")
+        k2 = ease_back((lt - 0.6) / 0.5)
+        if k2 > 0.02:
+            d.text((W / 2, 470), f"第{script['episode']}話「{script['subtitle']}」", font=font(max(2, int(70 * k2))),
+                   fill=(110, 80, 90), anchor="mm", stroke_width=8, stroke_fill="white")
+        bob = (0.5 - 0.5 * math.cos(t * 4)) * 22
+        place(img, compose("もちぽよ", "happy", "n", blink, "up", t), cam, 720, 1080 - bob, BASE_SCALE)
+        place(img, compose("ふてにゃん", "smug", "n", blink, "cross", t), cam, 1200, 1080 - (22 - bob), BASE_SCALE)
+    else:
+        poll = script.get("poll", {})
+        d.rounded_rectangle([480, 90, 1440, 760], radius=50, fill=(255, 255, 255), outline=(200, 140, 150), width=8)
+        d.text((W / 2, 190), poll.get("question", "つぎ どうする？"), font=font(max(2, int(84 * k))),
+               fill=(235, 95, 120), anchor="mm")
+        for i, opt in enumerate(poll.get("options", [])):
+            kk = ease_back((lt - 0.3 - i * 0.2) / 0.45)
+            if kk <= 0.02:
+                continue
+            y = 310 + i * 130
+            d.rounded_rectangle([960 - 400 * kk, y - 50 * kk, 960 + 400 * kk, y + 50 * kk], radius=40,
+                                fill=(255, 240, 240), outline=(200, 140, 150), width=5)
+            d.text((W / 2, y), f"{'ABCD'[i]}  {opt}", font=font(max(2, int(56 * kk))), fill=(90, 60, 70), anchor="mm")
+        d.text((W / 2, 700), poll.get("note", "Xの投票で つづきが きまるよ"), font=font(52), fill=(110, 80, 90), anchor="mm")
+        d.text((W / 2, 1010), "チャンネル登録 と フォロー で つづきを みてね", font=font(56), fill=(235, 95, 120),
+               anchor="mm", stroke_width=8, stroke_fill="white")
+        place(img, compose("もちぽよ", "sad", "n", blink, "down", t), cam, 190, 1060, BASE_SCALE,
+              1 - 0.01 * math.sin(t * 2.2), 1 + 0.015 * math.sin(t * 2.2))
+        place(img, compose("ふてにゃん", "grin", "n", blink, "wave", t), cam, 1720, 1060, BASE_SCALE,
+              1 - 0.01 * math.sin(t * 2.2 + 1.7), 1 + 0.015 * math.sin(t * 2.2 + 1.7))
+    return img
+
+
+def camera_for(seg: Seg, lt: float, t: float, heads: dict) -> Camera:
+    def target(who):
+        if not who:
+            return 1.0, W / 2, H / 2
+        x = heads.get(who, (W / 2, 0))[0]
+        return 1.32, x, 560
+    z0, x0, y0 = target(seg.prev_zoom)
+    z1, x1, y1 = target(seg.zoom)
+    k = ease_io(lt / 0.7)
+    z = z0 + (z1 - z0) * k
+    cx = x0 + (x1 - x0) * k
+    cy = y0 + (y1 - y0) * k
+    # ゆっくり ゆれる（手持ちカメラのような生っぽさ）
+    z *= 1.0 + 0.012 * (0.5 + 0.5 * math.sin(t * 0.21))
+    cx += 10 * math.sin(t * 0.17)
+    cy += 5 * math.sin(t * 0.23 + 1)
+    hw, hh = W / (2 * z), H / (2 * z)
+    return Camera(z, min(max(cx, hw), W - hw), min(max(cy, hh), H - hh))
+
+
+def scene(script: dict, seg: Seg, t: float) -> Image.Image:
     lt = t - seg.start
     if seg.item.get("card"):
-        return card(script, seg.item["card"], lt)
-    img = stage.background(seg.bg).copy()
-    if seg.prop:
-        p = stage.prop(seg.prop).resize((620, 620), Image.LANCZOS)
-        img.alpha_composite(p, (W // 2 - 310, 470))
-    m = ease(lt / 0.55)
+        return card(script, seg.item["card"], lt, t)
     acts = " ".join(seg.item.get("act", []))
-    head_pos = {}
+    move = ease_io(lt / 0.6)
+
+    # まず位置だけ計算（カメラの注目点に使う）
+    actors = []
+    heads = {}
     for name, a in seg.after.items():
         b = seg.before[name]
         if not (a.visible or b.visible):
             continue
-        x = b.x + (a.x - b.x) * m
+        entering = f"{name} enter" in acts
+        exiting = f"{name} exit" in acts
+        k = ease_back(lt / 0.75, 1.2) if entering else (ease_io(lt / 0.6) ** 1.6 if exiting else move)
+        x = b.x + (a.x - b.x) * k
+        actors.append((name, a, b, x, entering or exiting or abs(a.x - b.x) > 1))
+        heads[name] = (x, GROUND - CHAR_PX * 0.75)
+    cam = camera_for(seg, lt, t, heads)
+
+    img = bg_view(seg.bg, cam)
+    if seg.prop:
+        p = _pad(seg.prop)
+        place(img, p, cam, W / 2, 470 + 620, 620 / (p.width - PAD * 2))
+
+    head_screen = {}
+    for name, a, b, x, moving in actors:
         talking = name == seg.speaker and seg.voice_len and 0.15 <= lt <= 0.15 + seg.voice_len
-        y = GROUND - CHAR_PX + 40
+        lift = 0.0
         sx = sy = 1.0
-        # 待機: ゆっくり呼吸
         br = math.sin(t * 2.2 + (0 if name == "もちぽよ" else 1.7))
-        sy += 0.012 * br
-        sx -= 0.008 * br
+        sy += 0.014 * br
+        sx -= 0.009 * br
         if talking:
-            y -= abs(math.sin(lt * 9)) * 10
-        if f"{name} jump" in acts and lt < 0.6:
-            y -= math.sin(math.pi * lt / 0.6) * 150
-            sy += 0.08 * math.sin(math.pi * lt / 0.6)
-        if f"{name} shake" in acts and lt < 0.8:
-            x += math.sin(lt * 70) * 14
-        if (f"{name} enter" in acts or f"{name} exit" in acts) and lt < 0.55:
-            y -= abs(math.sin(lt * 18)) * 18
-        blink = (t + (0.9 if name == "ふてにゃん" else 0)) % 3.7 < 0.13
+            p = 0.5 - 0.5 * math.cos((lt - 0.15) * 2 * math.pi * 2.3)
+            lift += 7 * p
+            sy += 0.015 * p
+            sx -= 0.01 * p
+        if moving and lt < 0.75:
+            hop = abs(math.sin(lt * math.pi * 4.5)) * (1 - lt / 0.75)
+            lift += 22 * hop
+        if f"{name} jump" in acts:
+            if lt < 0.12:      # ため
+                q = math.sin(lt / 0.12 * math.pi / 2)
+                sy -= 0.12 * q
+                sx += 0.1 * q
+            elif lt < 0.66:    # とぶ
+                q = (lt - 0.12) / 0.54
+                lift += 170 * 4 * q * (1 - q)
+                sy += 0.08 * (1 - abs(2 * q - 1))
+                sx -= 0.05 * (1 - abs(2 * q - 1))
+            elif lt < 0.9:     # 着地
+                q = math.sin((lt - 0.66) / 0.24 * math.pi)
+                sy -= 0.1 * q
+                sx += 0.08 * q
+        if f"{name} shake" in acts and lt < 0.9:
+            x += math.sin(lt * 62) * 16 * (1 - lt / 0.9)
+        # 地面の影（とぶと小さく薄く）
+        sh = 1 - min(lift / 260, 0.6)
+        contact = GROUND + 40 - CHAR_PX * (0.15 if name == "もちぽよ" else 0.06)
+        place(img, fade_img(_shadow_src(), sh), cam, x, contact + 40, 0.85 if name == "もちぽよ" else 0.95, sh, 1.0)
+        # まばたき（0.11秒でとじてひらく）
+        ph = (t + (0.9 if name == "ふてにゃん" else 0)) % 3.7
+        blink = max(0.0, 1 - abs(ph - 0.055) / 0.055) if ph < 0.11 else 0.0
         mouth = mouth_at(seg, lt) if talking else "n"
-        tail = int(round(math.sin(t * 2.5) * 2)) if name == "ふてにゃん" else 0
-        spr = sprite(name, a.expr if lt > 0.12 or name == seg.speaker else b.expr, mouth, blink, a.arms, tail)
-        if abs(sx - 1) > 0.002 or abs(sy - 1) > 0.002:
-            spr = spr.resize((int(CHAR_PX * sx), int(CHAR_PX * sy)), Image.BILINEAR)
-        px = int(x - spr.width / 2)
-        py = int(y + CHAR_PX - spr.height)
-        img.alpha_composite(spr, (max(-spr.width + 1, min(W - 1, px)), py)) if -spr.width < px < W else None
-        head_pos[name] = (x, py + 150)
-    if seg.item.get("fx") and seg.speaker in head_pos:
-        draw_fx(img, seg.item["fx"], *head_pos[seg.speaker], lt)
-    # カメラ（ズーム）
-    target = seg.zoom
-    if target or seg.prev_zoom:
-        k = ease(lt / 0.5)
-        z_from = 1.3 if seg.prev_zoom else 1.0
-        z_to = 1.3 if target else 1.0
-        z = z_from + (z_to - z_from) * k
-        who = target or seg.prev_zoom
-        cx, cy = head_pos.get(who, (W / 2, H / 2))[0], 560
-        if z > 1.001:
-            w, h = W / z, H / z
-            x0 = min(max(cx - w / 2, 0), W - w)
-            y0 = min(max(cy - h / 2, 0), H - h)
-            img = img.resize((W, H), Image.BILINEAR, box=(x0, y0, x0 + w, y0 + h))
-    if seg.text:
-        sub = subtitle(seg.speaker, seg.text)
-        img.alpha_composite(sub, (0, 0) if seg.speaker == "ナレ" else (0, H - 230))
+        fade = lt / 0.14
+        prev = (b.expr, b.arms) if (b.expr, b.arms) != (a.expr, a.arms) else None
+        spr = compose(name, a.expr, mouth, blink, a.arms, t, prev, fade)
+        foot = GROUND + 40 - lift
+        place(img, spr, cam, x, foot, BASE_SCALE, sx, sy)
+        head_screen[name] = cam.pt(x, foot - CHAR_PX * 0.72)
+
+    img.alpha_composite(overlay())
+    particles(img, t)
+    if seg.item.get("fx") and seg.speaker in head_screen:
+        draw_fx(img, seg.item["fx"], *head_screen[seg.speaker], lt)
     return img
 
 
-def render(script: dict, out: Path, voice=None, preview: tuple[float, float] | None = None) -> Path:
+@lru_cache(maxsize=16)
+def _pad(name: str) -> Image.Image:
+    p = stage.prop(name)
+    out = Image.new("RGBA", (p.width + PAD * 2, p.height + PAD * 2), (0, 0, 0, 0))
+    out.paste(p, (PAD, PAD))
+    return out
+
+
+def is_card(seg: Seg) -> bool:
+    return bool(seg.item.get("card"))
+
+
+def frame(script: dict, segs: list[Seg], si: int, t: float) -> Image.Image:
+    seg = segs[si]
+    lt = t - seg.start
+    img = scene(script, seg, t)
+    # 場面がかわるとき（カード⇔本編・背景の変更）はクロスフェード
+    if si > 0 and lt < 0.45:
+        prev = segs[si - 1]
+        if is_card(prev) != is_card(seg) or (not is_card(seg) and prev.bg != seg.bg):
+            img = Image.blend(scene(script, prev, t), img, ease_io(lt / 0.45))
+    if seg.text:
+        k = ease_io(lt / 0.16)
+        sub = fade_img(subtitle(seg.speaker, seg.text), k)
+        dy = int((1 - k) * 14)
+        img.alpha_composite(sub, (0, dy) if seg.speaker == "ナレ" else (0, H - 230 + dy))
+    return img
+
+
+def needed_sprites(script: dict, segs: list[Seg]) -> set[tuple]:
+    combos = {("ふてにゃん/しっぽ", "", "n", False, "down")}
+    for name, ex, ar in (("もちぽよ", "happy", "up"), ("ふてにゃん", "smug", "cross"),
+                         ("もちぽよ", "sad", "down"), ("ふてにゃん", "grin", "wave")):
+        for bl in (False, True):
+            combos.add((name, ex, "n", bl, ar))
+    for seg in segs:
+        mouths = {"n"} | {v for _, _, v in seg.mouth} | {"u", "e"}
+        for name in seg.after:
+            for st in (seg.before[name], seg.after[name]):
+                for bl in (False, True):
+                    combos.add((name, st.expr, "n", bl, st.arms))
+                    if name == seg.speaker:
+                        for m in mouths:
+                            combos.add((name, st.expr, m, bl, st.arms))
+    return combos
+
+
+def render(script: dict, out: Path, voice=None, preview: tuple[float, float] | None = None,
+           workers: int = 4) -> Path:
+    import multiprocessing as mp
     voice = voice or BlipVoice({"もちぽよ": 620, "ふてにゃん": 380, "ナレ": 500})
     segs, audio, _ = build(script, voice)
     total = segs[-1].start + segs[-1].dur
     t0, t1 = preview or (0, total)
+    n_new = sprites.prewarm(needed_sprites(script, segs), workers)
+    print(f"  キャラの絵: {n_new}枚を新しく描きました", flush=True)
     out.parent.mkdir(parents=True, exist_ok=True)
+    n = int((t1 - t0) * FPS)
+    starts = [segs[i].start for i in range(len(segs))]
+
+    def work(k: int, lo: int, hi: int, path: str):
+        import bisect
+        ff = subprocess.Popen(
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+             "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-tune", "animation",
+             "-crf", "16", "-pix_fmt", "yuv420p", "-r", str(FPS), path], stdin=subprocess.PIPE)
+        for i in range(lo, hi):
+            t = t0 + i / FPS
+            si = max(0, bisect.bisect_right(starts, t) - 1)
+            ff.stdin.write(frame(script, segs, si, t).convert("RGB").tobytes())
+            if k == 0 and (i - lo) % 300 == 0:
+                print(f"  {100 * (i - lo) / max(1, hi - lo):5.1f}%", flush=True)
+        ff.stdin.close()
+        ff.wait()
+
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "a.wav"
         pcm = (audio[int(t0 * SR):int(t1 * SR)] * 32767).astype(np.int16)
@@ -395,22 +651,21 @@ def render(script: dict, out: Path, voice=None, preview: tuple[float, float] | N
             w.setsampwidth(2)
             w.setframerate(SR)
             w.writeframes(pcm.tobytes())
-        ff = subprocess.Popen(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-             "-r", str(FPS), "-i", "-", "-i", str(wav), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
-             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest",
-             "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
-        i, si = 0, 0
-        n = int((t1 - t0) * FPS)
-        for i in range(n):
-            t = t0 + i / FPS
-            while si + 1 < len(segs) and segs[si + 1].start <= t:
-                si += 1
-            ff.stdin.write(frame(script, segs[si], t).convert("RGB").tobytes())
-            if i % 600 == 0:
-                print(f"  {t:6.1f}s / {t1:.1f}s", flush=True)
-        ff.stdin.close()
-        ff.wait()
+        bounds = [n * k // workers for k in range(workers + 1)]
+        parts = [str(Path(tmp) / f"part{k}.mp4") for k in range(workers)]
+        ctx = mp.get_context("fork")
+        procs = [ctx.Process(target=work, args=(k, bounds[k], bounds[k + 1], parts[k])) for k in range(workers)]
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join()
+            if p.exitcode != 0:
+                raise SystemExit("書き出しに失敗しました")
+        lst = Path(tmp) / "list.txt"
+        lst.write_text("".join(f"file '{p}'\n" for p in parts))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+                        "-i", str(wav), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                        "-shortest", "-movflags", "+faststart", str(out)], check=True)
     return out
 
 
